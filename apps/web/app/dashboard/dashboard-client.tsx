@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { apiRequest } from "@/lib/api/client";
+import DashboardSidebar from "@/components/dashboard/DashboardSidebar";
 
 type Restaurant = {
   id: string;
@@ -33,6 +34,7 @@ const navigation = [
   { label: "Menu", icon: "☷", href: "/dashboard/menu" },
   { label: "Réservations", icon: "▦", href: "/dashboard/reservations" },
   { label: "Clients", icon: "♙", href: "/dashboard/customers" },
+  { label: "Restaurants", icon: "▦", href: "/dashboard/restaurants" },
 ];
 
 const management = [
@@ -151,87 +153,16 @@ export default function DashboardPage() {
   }
 
   return (
-    <main className="flex h-dvh overflow-hidden bg-[#F7F7F6] text-neutral-900">
-      {/* Sidebar */}
-      <aside className="hidden w-62.5 shrink-0 flex-col border-r border-neutral-200 bg-white lg:flex">
-        <div className="flex h-19 items-center gap-3 border-b border-neutral-100 px-6">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-black text-sm font-bold text-white">
-            R
-          </div>
-          <div>
-            <p className="text-[15px] font-semibold tracking-tight">
-              Restaurant OS
-            </p>
-            <p className="text-[11px] text-neutral-400">
-              Management platform
-            </p>
-          </div>
-        </div>
-
-        <div className="flex-1 overflow-y-auto px-3 py-6">
-          <p className="mb-3 px-3 text-[10px] font-semibold uppercase tracking-[0.13em] text-neutral-400">
-            Workspace
-          </p>
-
-          <nav className="space-y-1">
-            {navigation.map((item) => (
-              <a
-                key={item.label}
-                href={item.href}
-                className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] transition ${
-                  item.active
-                    ? "bg-neutral-100 font-semibold text-black"
-                    : "text-neutral-500 hover:bg-neutral-50 hover:text-black"
-                }`}
-              >
-                <span className="w-5 text-center text-base">{item.icon}</span>
-                {item.label}
-              </a>
-            ))}
-          </nav>
-
-          <p className="mb-3 mt-9 px-3 text-[10px] font-semibold uppercase tracking-[0.13em] text-neutral-400">
-            Administration
-          </p>
-
-          <nav className="space-y-1">
-            {management.map((item) => (
-              <a
-                key={item.label}
-                href={item.href}
-                className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] text-neutral-500 transition hover:bg-neutral-50 hover:text-black"
-              >
-                <span className="w-5 text-center text-base">{item.icon}</span>
-                {item.label}
-              </a>
-            ))}
-          </nav>
-        </div>
-
-        <div className="border-t border-neutral-100 p-4">
-          <div className="flex items-center gap-3 rounded-lg p-2">
-            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-neutral-100 text-sm font-semibold">
-              {selectedOrganization?.name?.charAt(0).toUpperCase() ?? "R"}
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-xs font-semibold">
-                {selectedOrganization?.name}
-              </p>
-              <p className="text-[11px] capitalize text-neutral-400">
-                {selectedOrganization?.role}
-              </p>
-            </div>
-            <span className="text-neutral-400">···</span>
-          </div>
-        </div>
-      </aside>
-
-      {/* Main area */}
+    <main className="flex h-dvh flex-col overflow-hidden bg-[#F7F7F6] text-neutral-900 lg:flex-row">
+      <DashboardSidebar
+        organizationName={selectedOrganization?.name}
+        organizationRole={selectedOrganization?.role}
+      />
       <section className="flex min-w-0 flex-1 flex-col">
         {/* Topbar */}
         <header className="flex h-19 shrink-0 items-center justify-between border-b border-neutral-200 bg-white px-5 sm:px-8">
           <div className="min-w-0">
-            <p className="text-[11px] text-neutral-400">
+            <p className="text-xs text-neutral-500">
               {selectedOrganization?.name ?? "Restaurant OS"}
             </p>
             <h1 className="truncate text-lg font-semibold tracking-tight">
