@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import DashboardSidebar from "@/components/dashboard/DashboardSidebar";
+import MenuQRCode from "@/components/menu/MenuQRCode";
 import { apiRequest } from "@/lib/api/client";
 import { getAppwriteJWT } from "@/lib/appwrite/auth.service";
 
@@ -889,7 +890,13 @@ export default function MenuClient() {
                     </button>
                   </div>
                 </section>
-
+               {menu.is_published && (
+                <MenuQRCode
+                    restaurantName={menu.restaurant_name}
+                    organizationName={selectedOrganization?.name}
+                    slug={menu.restaurant_slug}
+                />
+                )}
                 <div className="mb-6 grid grid-cols-2 gap-4">
                   <div className="border border-neutral-200 bg-white p-5">
                     <p className="text-xs text-neutral-500">

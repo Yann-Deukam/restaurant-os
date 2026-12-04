@@ -489,27 +489,31 @@ export async function getPublicMenu(slug: string) {
     [restaurant.id],
   );
 
-  const itemsResult = await pool.query(
-    `
-    SELECT
-      id,
-      category_id,
-      name,
-      description,
-      image_url,
-      price,
-      currency,
-      preparation_time_minutes,
-      is_available,
-      display_order
-    FROM menu_items
-    WHERE
-      restaurant_id = $1
-      AND is_active = TRUE
-    ORDER BY display_order, name
-    `,
-    [restaurant.id],
-  );
+const itemsResult = await pool.query(
+  `
+  SELECT
+    item.id,
+    item.category_id,
+    item.name,
+    item.description,
+    item.image_url,
+    item.price,
+    item.currency,
+    item.preparation_time_minutes,
+    item.is_available,
+    item.display_order
+  FROM menu_items item
+  INNER JOIN menu_categories category
+    ON category.id = item.category_id
+    AND category.restaurant_id = item.restaurant_id
+    AND category.is_active = TRUE
+  WHERE
+    item.restaurant_id = $1
+    AND item.is_active = TRUE
+  ORDER BY item.display_order, item.name
+  `,
+  [restaurant.id],
+);
 
   return {
     restaurant: {
