@@ -236,6 +236,188 @@ export async function createMenuItem(
   return result.rows[0] ?? null;
 }
 
+interface UpdateCategoryInput {
+  name?: string | undefined;
+  description?: string | null | undefined;
+  imageUrl?: string | null | undefined;
+  displayOrder?: number | undefined;
+}
+
+interface UpdateMenuItemInput {
+  categoryId?: string | undefined;
+  name?: string | undefined;
+  description?: string | null | undefined;
+  imageUrl?: string | null | undefined;
+  price?: number | undefined;
+  preparationTimeMinutes?: number | null | undefined;
+  displayOrder?: number | undefined;
+}
+
+export async function updateMenuCategory(
+  restaurantId: string,
+  categoryId: string,
+  appwriteUserId: string,
+  input: UpdateCategoryInput,
+) {
+  const hasAccess = await ensureMenuAccess(restaurantId, appwriteUserId);
+  if (!hasAccess) return null;
+
+  const result = await pool.query(
+    `
+    UPDATE menu_categories
+    SET
+      name = CASE WHEN $3::boolean THEN $4 ELSE name END,
+      description = CASE WHEN $5::boolean THEN $6 ELSE description END,
+      image_url = CASE WHEN $7::boolean THEN $8 ELSE image_url END,
+      display_order = CASE WHEN $9::boolean THEN $10 ELSE display_order END,
+      updated_at = NOW()
+    WHERE id = $1 AND restaurant_id = $2 AND is_active = TRUE
+    RETURNING *
+    `,
+    [
+      categoryId,
+      restaurantId,
+      input.name !== undefined,
+      input.name ?? null,
+      input.description !== undefined,
+      input.description ?? null,
+      input.imageUrl !== undefined,
+      input.imageUrl ?? null,
+      input.displayOrder !== undefined,
+      input.displayOrder ?? null,
+    ],
+  );
+
+  return result.rows[0] ?? null;
+}
+
+export async function archiveMenuCategory(
+  restaurantId: string,
+  categoryId: string,
+  appwriteUserId: string,
+) {
+  const hasAccess = await ensureMenuAccess(restaurantId, appwriteUserId);
+  if (!hasAccess) return null;
+
+  const result = await pool.query(
+    `
+    UPDATE menu_categories
+    SET is_active = FALSE, updated_at = NOW()
+    WHERE id = $1 AND restaurant_id = $2 AND is_active = TRUE
+    RETURNING *
+    `,
+    [categoryId, restaurantId],
+  );
+
+  return result.rows[0] ?? null;
+}
+
+export async function updateMenuItem(
+  restaurantId: string,
+  itemId: string,
+  appwriteUserId: string,
+  input: UpdateMenuItemInput,
+) {
+  const hasAccess = await ensureMenuAccess(restaurantId, appwriteUserId);
+  if (!hasAccess) return null;
+
+  const result = await pool.query(
+    `
+    UPDATE menu_items AS item
+    SET
+      category_id = CASE WHEN $3::boolean THEN $4::uuid ELSE item.category_id END,
+      name = CASE WHEN $5::boolean THEN $6 ELSE item.name END,
+      description = CASE WHEN $7::boolean THEN $8 ELSE item.description END,
+      image_url = CASE WHEN $9::boolean THEN $10 ELSE item.image_url END,
+      price = CASE WHEN $11::boolean THEN $12 ELSE item.price END,
+      preparation_time_minutes = CASE
+        WHEN $13::boolean THEN $14
+        ELSE item.preparation_time_minutes
+      END,
+      display_order = CASE WHEN $15::boolean THEN $16 ELSE item.display_order END,
+      updated_at = NOW()
+    WHERE
+      item.id = $1
+      AND item.restaurant_id = $2
+      AND item.is_active = TRUE
+      AND (
+        $3::boolean = FALSE
+        OR EXISTS (
+          SELECT 1
+          FROM menu_categories category
+          WHERE category.id = $4::uuid
+            AND category.restaurant_id = item.restaurant_id
+            AND category.is_active = TRUE
+        )
+      )
+    RETURNING item.*
+    `,
+    [
+      itemId,
+      restaurantId,
+      input.categoryId !== undefined,
+      input.categoryId ?? null,
+      input.name !== undefined,
+      input.name ?? null,
+      input.description !== undefined,
+      input.description ?? null,
+      input.imageUrl !== undefined,
+      input.imageUrl ?? null,
+      input.price !== undefined,
+      input.price ?? null,
+      input.preparationTimeMinutes !== undefined,
+      input.preparationTimeMinutes ?? null,
+      input.displayOrder !== undefined,
+      input.displayOrder ?? null,
+    ],
+  );
+
+  return result.rows[0] ?? null;
+}
+
+export async function updateMenuItemAvailability(
+  restaurantId: string,
+  itemId: string,
+  appwriteUserId: string,
+  isAvailable: boolean,
+) {
+  const hasAccess = await ensureMenuAccess(restaurantId, appwriteUserId);
+  if (!hasAccess) return null;
+
+  const result = await pool.query(
+    `
+    UPDATE menu_items
+    SET is_available = $3, updated_at = NOW()
+    WHERE id = $1 AND restaurant_id = $2 AND is_active = TRUE
+    RETURNING *
+    `,
+    [itemId, restaurantId, isAvailable],
+  );
+
+  return result.rows[0] ?? null;
+}
+
+export async function archiveMenuItem(
+  restaurantId: string,
+  itemId: string,
+  appwriteUserId: string,
+) {
+  const hasAccess = await ensureMenuAccess(restaurantId, appwriteUserId);
+  if (!hasAccess) return null;
+
+  const result = await pool.query(
+    `
+    UPDATE menu_items
+    SET is_active = FALSE, updated_at = NOW()
+    WHERE id = $1 AND restaurant_id = $2 AND is_active = TRUE
+    RETURNING *
+    `,
+    [itemId, restaurantId],
+  );
+
+  return result.rows[0] ?? null;
+}
+
 export async function updateMenuPublication(
   restaurantId: string,
   appwriteUserId: string,
@@ -338,4 +520,54 @@ export async function getPublicMenu(slug: string) {
     categories: categoriesResult.rows,
     items: itemsResult.rows,
   };
+}
+
+
+export type MenuImageTarget = "category" | "item";
+
+export async function updateMenuImage(
+  restaurantId: string,
+  targetId: string,
+  targetType: MenuImageTarget,
+  appwriteUserId: string,
+  imageUrl: string,
+) {
+  const hasAccess = await ensureMenuAccess(
+    restaurantId,
+    appwriteUserId,
+  );
+
+  if (!hasAccess) return null;
+
+  if (targetType === "category") {
+    const result = await pool.query(
+      `
+      UPDATE menu_categories
+      SET image_url = $3, updated_at = NOW()
+      WHERE
+        id = $1
+        AND restaurant_id = $2
+        AND is_active = TRUE
+      RETURNING id, image_url
+      `,
+      [targetId, restaurantId, imageUrl],
+    );
+
+    return result.rows[0] ?? null;
+  }
+
+  const result = await pool.query(
+    `
+    UPDATE menu_items
+    SET image_url = $3, updated_at = NOW()
+    WHERE
+      id = $1
+      AND restaurant_id = $2
+      AND is_active = TRUE
+    RETURNING id, image_url
+    `,
+    [targetId, restaurantId, imageUrl],
+  );
+
+  return result.rows[0] ?? null;
 }

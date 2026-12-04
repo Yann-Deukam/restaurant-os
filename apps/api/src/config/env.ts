@@ -1,3 +1,4 @@
+
 import "dotenv/config";
 import { z } from "zod";
 
@@ -12,6 +13,8 @@ const envSchema = z.object({
 
   APPWRITE_ENDPOINT: z.string().url(),
   APPWRITE_PROJECT_ID: z.string().min(1),
+  APPWRITE_API_KEY: z.string().min(1),
+  APPWRITE_STORAGE_BUCKET_ID: z.string().min(1),
 });
 
 const parsedEnv = envSchema.safeParse(process.env);
