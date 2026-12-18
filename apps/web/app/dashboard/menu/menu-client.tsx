@@ -6,6 +6,7 @@ import DashboardSidebar from "@/components/dashboard/DashboardSidebar";
 import MenuQRCode from "@/components/menu/MenuQRCode";
 import { apiRequest } from "@/lib/api/client";
 import { getAppwriteJWT } from "@/lib/appwrite/auth.service";
+import ModifierManager from "./modifier-manager";
 
 type Restaurant = {
   id: string;
@@ -897,6 +898,15 @@ export default function MenuClient() {
                     slug={menu.restaurant_slug}
                 />
                 )}
+
+                <ModifierManager
+                  restaurantId={restaurantId}
+                  items={activeItems.map((item) => ({
+                    id: item.id,
+                    name: item.name,
+                  }))}
+                  currency={menu.currency}
+                />
                 <div className="mb-6 grid grid-cols-2 gap-4">
                   <div className="border border-neutral-200 bg-white p-5">
                     <p className="text-xs text-neutral-500">

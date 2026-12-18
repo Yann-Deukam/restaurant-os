@@ -17,6 +17,25 @@ interface CreateMenuItemInput {
   preparationTimeMinutes?: number | undefined;
   displayOrder?: number | undefined;
 }
+
+interface PublicModifierOption {
+  id: string;
+  name: string;
+  price_adjustment: string | number;
+  display_order: number;
+}
+
+interface PublicModifierGroup {
+  id: string;
+  name: string;
+  selection_type: "single" | "multiple";
+  min_selections: number;
+  max_selections: number | null;
+  is_required: boolean;
+  display_order: number;
+  options: PublicModifierOption[];
+}
+
 async function ensureMenuAccess(
   restaurantId: string,
   appwriteUserId: string,
@@ -448,22 +467,22 @@ export async function updateMenuPublication(
 
   return result.rows[0] ?? null;
 }
+
 export async function getPublicMenu(slug: string) {
   const restaurantResult = await pool.query(
     `
-    SELECT
-      r.id,
-      r.name,
-      r.slug,
-      r.default_currency AS currency,
-      rm.is_published
-    FROM restaurants r
-    JOIN restaurant_menus rm
-      ON rm.restaurant_id = r.id
-    WHERE
-      r.slug = $1
-      AND r.status = 'active'
-      AND rm.is_published = TRUE
+      SELECT
+        r.id,
+        r.name,
+        r.slug,
+        r.default_currency AS currency,
+        rm.is_published
+      FROM restaurants r
+      JOIN restaurant_menus rm
+        ON rm.restaurant_id = r.id
+      WHERE r.slug = $1
+        AND r.status = 'active'
+        AND rm.is_published = TRUE
     `,
     [slug],
   );
@@ -474,46 +493,144 @@ export async function getPublicMenu(slug: string) {
 
   const categoriesResult = await pool.query(
     `
-    SELECT
-      id,
-      name,
-      description,
-      image_url,
-      display_order
-    FROM menu_categories
-    WHERE
-      restaurant_id = $1
-      AND is_active = TRUE
-    ORDER BY display_order, name
+      SELECT
+        id,
+        name,
+        description,
+        image_url,
+        display_order
+      FROM menu_categories
+      WHERE restaurant_id = $1
+        AND is_active = TRUE
+      ORDER BY display_order, name
     `,
     [restaurant.id],
   );
 
-const itemsResult = await pool.query(
-  `
-  SELECT
-    item.id,
-    item.category_id,
-    item.name,
-    item.description,
-    item.image_url,
-    item.price,
-    item.currency,
-    item.preparation_time_minutes,
-    item.is_available,
-    item.display_order
-  FROM menu_items item
-  INNER JOIN menu_categories category
-    ON category.id = item.category_id
-    AND category.restaurant_id = item.restaurant_id
-    AND category.is_active = TRUE
-  WHERE
-    item.restaurant_id = $1
-    AND item.is_active = TRUE
-  ORDER BY item.display_order, item.name
-  `,
-  [restaurant.id],
-);
+  const itemsResult = await pool.query(
+    `
+      SELECT
+        item.id,
+        item.category_id,
+        item.name,
+        item.description,
+        item.image_url,
+        item.price,
+        item.currency,
+        item.preparation_time_minutes,
+        item.is_available,
+        item.display_order
+      FROM menu_items item
+      INNER JOIN menu_categories category
+        ON category.id = item.category_id
+        AND category.restaurant_id = item.restaurant_id
+        AND category.is_active = TRUE
+      WHERE item.restaurant_id = $1
+        AND item.is_active = TRUE
+      ORDER BY item.display_order, item.name
+    `,
+    [restaurant.id],
+  );
+
+  // Attach customization groups and available options to each item.
+  const modifierGroupsResult = await pool.query(
+    `
+      SELECT
+        item.id AS item_id,
+
+        modifier_group.id AS group_id,
+        modifier_group.name AS group_name,
+        modifier_group.selection_type,
+        modifier_group.min_selections,
+        modifier_group.max_selections,
+        modifier_group.is_required,
+        item_modifier_group.display_order AS group_display_order,
+
+        modifier.id AS modifier_id,
+        modifier.name AS modifier_name,
+        modifier.price_adjustment,
+        modifier.display_order AS modifier_display_order
+
+      FROM menu_items item
+
+      INNER JOIN menu_categories category
+        ON category.id = item.category_id
+        AND category.restaurant_id = item.restaurant_id
+        AND category.is_active = TRUE
+
+      INNER JOIN menu_item_modifier_groups item_modifier_group
+        ON item_modifier_group.menu_item_id = item.id
+        AND item_modifier_group.restaurant_id = item.restaurant_id
+
+      INNER JOIN modifier_groups modifier_group
+        ON modifier_group.id = item_modifier_group.modifier_group_id
+        AND modifier_group.restaurant_id = item_modifier_group.restaurant_id
+        AND modifier_group.is_active = TRUE
+
+      LEFT JOIN modifiers modifier
+        ON modifier.group_id = modifier_group.id
+        AND modifier.restaurant_id = modifier_group.restaurant_id
+        AND modifier.is_available = TRUE
+
+      WHERE item.restaurant_id = $1
+        AND item.is_active = TRUE
+
+      ORDER BY
+        item.id,
+        item_modifier_group.display_order,
+        modifier_group.name,
+        modifier.display_order,
+        modifier.name
+    `,
+    [restaurant.id],
+  );
+
+  const items = itemsResult.rows.map((item) => ({
+    ...item,
+    modifier_groups: [] as PublicModifierGroup[],
+  }));
+
+  const itemsById = new Map(
+    items.map((item) => [item.id, item]),
+  );
+
+  const groupsByKey = new Map<string, PublicModifierGroup>();
+
+  for (const row of modifierGroupsResult.rows) {
+    const item = itemsById.get(row.item_id);
+
+    if (!item) continue;
+
+    const groupKey = `${row.item_id}:${row.group_id}`;
+
+    let group = groupsByKey.get(groupKey);
+
+    if (!group) {
+      group = {
+        id: row.group_id,
+        name: row.group_name,
+        selection_type: row.selection_type,
+        min_selections: row.min_selections,
+        max_selections: row.max_selections,
+        is_required: row.is_required,
+        display_order: row.group_display_order,
+        options: [],
+      };
+
+      groupsByKey.set(groupKey, group);
+      item.modifier_groups.push(group);
+    }
+
+    // A group may have no currently available options.
+    if (row.modifier_id) {
+      group.options.push({
+        id: row.modifier_id,
+        name: row.modifier_name,
+        price_adjustment: row.price_adjustment,
+        display_order: row.modifier_display_order,
+      });
+    }
+  }
 
   return {
     restaurant: {
@@ -522,9 +639,10 @@ const itemsResult = await pool.query(
       currency: restaurant.currency,
     },
     categories: categoriesResult.rows,
-    items: itemsResult.rows,
+    items,
   };
 }
+
 
 
 export type MenuImageTarget = "category" | "item";
