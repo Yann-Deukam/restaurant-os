@@ -8,6 +8,7 @@ import { organizationRouter } from "./organizations.js";
 import { menuRouter } from "./menus.js";
 import { locationRouter } from "./locations.js";
 import { modifierRouter } from "./modifier.js";
+import { orderRouter } from "./orders.js";
 
 
 export const apiRouter: ExpressRouter = Router();
@@ -19,3 +20,4 @@ apiRouter.use("/organizations", organizationRouter);
 apiRouter.use("/menus", menuRouter);
 apiRouter.use("/locations", locationRouter);
 apiRouter.use("/modifiers", modifierRouter);
+apiRouter.use("/orders", orderRouter);
